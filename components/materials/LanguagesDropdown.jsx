@@ -31,10 +31,7 @@ const LanguagesDropdown = ({ cptName = 'All Languages' }) => {
   const handleSelect = (language) => {
     dispatch(setActiveCity(language));
 
-    // reset dependent filters
-    dispatch(setActiveCollection(null));
-    dispatch(activatedTopic('all'));
-
+  
     setOpen(false);
 
     requestAnimationFrame(() => {

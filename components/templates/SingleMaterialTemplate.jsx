@@ -18,6 +18,10 @@ import PageComponent from '../page/storyPageComponent';
 import RelatedEvents from '../timelineEvent/relatedEvents';
 import Team from '../common/TeamModal';
 
+// --------------------------------------------------
+// MEDIA HELPERS
+// --------------------------------------------------
+
 const resolveMedia = async (field) => {
   if (!field) return null;
 
@@ -32,12 +36,92 @@ const resolveMedia = async (field) => {
   return fetchMediaFromId(id).catch(() => null);
 };
 
-const getVideoId = (url) => {
+
+// Extract attachment IDs from WordPress [gallery] shortcodes in the content.
+const extractGalleryIds = (content) => {
+  if (!content || typeof content !== 'string') return [];
+
+  const ids = [];
+  const shortcodeRegex = /\[gallery\b[^\]]*\]/gi;
+  let match;
+
+  while ((match = shortcodeRegex.exec(content)) !== null) {
+    const idsMatch = match[0].match(/\bids\s*=\s*["']([^"']+)["']/i);
+
+    if (!idsMatch) continue;
+
+    ids.push(
+      ...idsMatch[1]
+        .split(',')
+        .map((value) => Number(value.trim()))
+        .filter((id) => Number.isInteger(id) && id > 0)
+    );
+  }
+
+  return [...new Set(ids)];
+};
+
+// Supports YouTube and Vimeo URLs.
+const getVideoEmbedUrl = (url) => {
   if (!url || typeof url !== 'string') return null;
 
-  const parts = url.split('/').filter(Boolean);
-  return parts.pop() || null;
+  try {
+    const parsedUrl = new URL(url);
+    const hostname = parsedUrl.hostname.toLowerCase();
+
+    // YouTube
+    if (
+      hostname === 'youtu.be' ||
+      hostname === 'www.youtube.com' ||
+      hostname === 'youtube.com' ||
+      hostname === 'm.youtube.com'
+    ) {
+      let videoId = null;
+
+      if (hostname === 'youtu.be') {
+        videoId = parsedUrl.pathname.split('/').filter(Boolean)[0];
+      } else {
+        videoId =
+          parsedUrl.searchParams.get('v') ||
+          parsedUrl.pathname.match(
+            /\/(?:embed|shorts|live)\/([^/?]+)/
+          )?.[1];
+      }
+
+      if (!videoId || !/^[a-zA-Z0-9_-]{11}$/.test(videoId)) {
+        return null;
+      }
+
+      return `https://www.youtube.com/embed/${videoId}`;
+    }
+
+    // Vimeo
+    if (
+      hostname === 'vimeo.com' ||
+      hostname === 'www.vimeo.com' ||
+      hostname === 'player.vimeo.com'
+    ) {
+      const videoId = parsedUrl.pathname
+        .split('/')
+        .filter(Boolean)
+        .pop();
+
+      if (!videoId || !/^\d+$/.test(videoId)) {
+        return null;
+      }
+
+      return `https://player.vimeo.com/video/${videoId}`;
+    }
+
+    return null;
+  } catch {
+    return null;
+  }
 };
+
+// --------------------------------------------------
+// HERO IMAGE / VIDEO
+// --------------------------------------------------
 
 const renderImageVideo = async (item) => {
   if (!item) return null;
@@ -59,13 +143,13 @@ const renderImageVideo = async (item) => {
   }
 
   if (item.acf_fc_layout === 'video') {
-    const videoId = getVideoId(item.video);
+    const embedUrl = getVideoEmbedUrl(item.video);
 
-    if (!videoId) return null;
+    if (!embedUrl) return null;
 
     return (
       <iframe
-        src={`https://player.vimeo.com/video/${videoId}`}
+        src={embedUrl}
         title="Material video"
         className="aspect-video w-full"
         allow="autoplay; fullscreen; picture-in-picture"
@@ -77,6 +161,10 @@ const renderImageVideo = async (item) => {
   return null;
 };
 
+// --------------------------------------------------
+// SINGLE MATERIAL TEMPLATE
+// --------------------------------------------------
+
 const SingleMaterialTemplate = async ({ material, data, params }) => {
   const lang = params?.lang || 'en';
   const film = material?.[0];
@@ -86,7 +174,7 @@ const SingleMaterialTemplate = async ({ material, data, params }) => {
   if (!film) return null;
 
   // --------------------------------------------------
-  // 1. Determine which related sections are required
+  // 1. RELATED CONTENT
   // --------------------------------------------------
 
   const relatedContent = acf.related_content || [];
@@ -105,6 +193,7 @@ const SingleMaterialTemplate = async ({ material, data, params }) => {
   );
 
   const nestedSlugs = params?.relatedPosts || [];
+
   const nestedStorySlug =
     nestedSlugs.length > 1 && nestedSlugs[0] === 'story'
       ? nestedSlugs[1]
@@ -130,8 +219,7 @@ const SingleMaterialTemplate = async ({ material, data, params }) => {
   ];
 
   // --------------------------------------------------
-  // 2. Resolve hero, stories, timelines and team in
-  //    parallel instead of waiting for each operation
+  // 2. CACHES
   // --------------------------------------------------
 
   const storyCache = new Map();
@@ -177,6 +265,10 @@ const SingleMaterialTemplate = async ({ material, data, params }) => {
 
   const needsStoryPageData = Boolean(nestedStorySlug);
 
+  // --------------------------------------------------
+  // 3. FETCH CONTENT IN PARALLEL
+  // --------------------------------------------------
+
   const [
     heroContent,
     relatedStories,
@@ -185,23 +277,18 @@ const SingleMaterialTemplate = async ({ material, data, params }) => {
     topics,
     allPersons,
   ] = await Promise.all([
-    // Fetch the hero only if it exists.
     heroMedia ? renderImageVideo(heroMedia) : Promise.resolve(null),
 
-    // Shared cache prevents duplicate story requests.
     Promise.all(allRelatedStoryIds.map(getStory)).then((items) =>
       items.filter(Boolean)
     ),
 
-    // Fetch only the related timeline/story items configured
-    // for this material.
     Promise.all(
       relatedContent.map(async (content) => {
         const relation = content?.related_content_type?.[0];
 
         if (relation?.acf_fc_layout === 'related_timeline') {
           const ids = relation.related_timelines || [];
-
           const res = await Promise.all(ids.map(getTimeline));
 
           return {
@@ -212,7 +299,6 @@ const SingleMaterialTemplate = async ({ material, data, params }) => {
 
         if (relation?.acf_fc_layout === 'related_stories') {
           const ids = relation.related_stories || [];
-
           const res = await Promise.all(ids.map(getStory));
 
           return {
@@ -225,7 +311,6 @@ const SingleMaterialTemplate = async ({ material, data, params }) => {
       })
     ),
 
-    // Skip the entire team fetch when there is no team data.
     hasTeam
       ? Promise.all(
           team.map(async (teamItem) => {
@@ -254,7 +339,6 @@ const SingleMaterialTemplate = async ({ material, data, params }) => {
         )
       : Promise.resolve([]),
 
-    // Topics and people are needed only by the nested story page.
     needsStoryPageData
       ? fetchAllTopics(lang)
       : Promise.resolve([]),
@@ -265,7 +349,7 @@ const SingleMaterialTemplate = async ({ material, data, params }) => {
   ]);
 
   // --------------------------------------------------
-  // 3. Fetch only media actually used by the page
+  // 4. FETCH MEDIA
   // --------------------------------------------------
 
   const mediaIds = [
@@ -305,7 +389,26 @@ const SingleMaterialTemplate = async ({ material, data, params }) => {
     allMedia.find((media) => media.id === Number(id))?.source_url;
 
   // --------------------------------------------------
-  // 4. Render the page
+  // 5. FETCH WORDPRESS GALLERY IMAGES
+  // --------------------------------------------------
+
+  // The [gallery] shortcode is stored inside the material's main ACF text.
+  // Resolve its attachment IDs on the server and pass the media objects
+  // to WysiwygContent, which renders each gallery where its shortcode appears.
+  const galleryIds = extractGalleryIds(acf.text);
+
+  const galleryImages = galleryIds.length
+    ? (
+        await Promise.all(
+          galleryIds.map((id) =>
+            fetchMediaFromId(id).catch(() => null)
+          )
+        )
+      ).filter((media) => media?.source_url)
+    : [];
+
+  // --------------------------------------------------
+  // 6. RENDER PAGE
   // --------------------------------------------------
 
   return (
@@ -331,6 +434,7 @@ const SingleMaterialTemplate = async ({ material, data, params }) => {
         )}
 
       {/* HERO */}
+
       <section className="relative flex min-h-[60vh] flex-col items-center gap-8 px-8 py-16 md:px-16 xl:flex-row xl:items-start xl:px-48">
         <div className="flex w-full justify-center xl:w-1/2">
           {heroContent}
@@ -345,12 +449,14 @@ const SingleMaterialTemplate = async ({ material, data, params }) => {
             <WysiwygContent
               content={acf.text}
               className="text-lg font-light"
+              galleryImages={galleryImages}
             />
           )}
         </div>
       </section>
 
       {/* QUICK FACTS */}
+
       {acf.quick_facts?.length > 0 && (
         <section className="px-8 pt-12 md:px-16 xl:px-48">
           <div className="grid grid-cols-1 gap-8 rounded-lg bg-wwr_teal p-8 text-wwr_white md:grid-cols-2 lg:grid-cols-4">
@@ -367,6 +473,7 @@ const SingleMaterialTemplate = async ({ material, data, params }) => {
       )}
 
       {/* BUTTONS / DOWNLOADS */}
+
       {acf.buttons?.length > 0 && (
         <section className="px-8 py-12 md:px-16 xl:px-48">
           <div className="flex flex-wrap gap-4">
@@ -376,6 +483,7 @@ const SingleMaterialTemplate = async ({ material, data, params }) => {
       )}
 
       {/* LEARNING GOALS */}
+
       {acf.learning_goals?.length > 0 && (
         <section className="px-8 py-12 md:px-16 xl:px-48">
           {acf.learning_goals.map((goal, i) => (
@@ -398,23 +506,26 @@ const SingleMaterialTemplate = async ({ material, data, params }) => {
       )}
 
       {/* RELATED VIDEOS */}
+
       {acf.related_videos?.length > 0 && (
         <section className="px-8 py-12 md:px-16 xl:px-48">
           <h3 className="mb-4 text-2xl font-bold">
-            Related Videos
+            {lang === 'en' ? 'Related Videos' : 'Zugehörige Videos'}
           </h3>
 
           <div className="grid grid-cols-1 gap-8 md:grid-cols-2">
             {acf.related_videos.map((video, i) => {
-              const videoId = getVideoId(video.related_videos);
+              const embedUrl = getVideoEmbedUrl(
+                video.related_videos
+              );
 
-              if (!videoId) return null;
+              if (!embedUrl) return null;
 
               return (
                 <div key={i} className="w-full">
                   <div className="mb-3 aspect-video w-full">
                     <iframe
-                      src={`https://player.vimeo.com/video/${videoId}`}
+                      src={embedUrl}
                       title={video.video_title || 'Related video'}
                       className="h-full w-full"
                       allow="autoplay; fullscreen; picture-in-picture"
@@ -435,8 +546,10 @@ const SingleMaterialTemplate = async ({ material, data, params }) => {
       )}
 
       {/* RELATED TIMELINES AND STORIES */}
+
       {processedContent.map((content, i) => {
-        const type = content.related_content_type?.[0]?.acf_fc_layout;
+        const type =
+          content.related_content_type?.[0]?.acf_fc_layout;
 
         if (type === 'related_timeline') {
           return (
@@ -493,6 +606,7 @@ const SingleMaterialTemplate = async ({ material, data, params }) => {
       })}
 
       {/* EDUCATIONAL QUESTIONS */}
+
       {acf.questions?.length > 0 && (
         <section className="px-8 py-12 md:px-16 xl:px-48">
           <h3 className="mb-4 text-2xl font-bold">
@@ -512,6 +626,7 @@ const SingleMaterialTemplate = async ({ material, data, params }) => {
       )}
 
       {/* TEAM */}
+
       {relatedTeams.map(
         (teamItem, i) =>
           teamItem.related_members.length > 0 && (

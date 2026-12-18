@@ -1,3 +1,4 @@
+
 import Image from 'next/image';
 import Link from 'next/link';
 import { format } from 'date-fns';
@@ -68,7 +69,6 @@ const normalizeRelatedContent = async (item) => {
   }
 
   // Get featured image from WordPress REST API.
-  let featuredImage = null;
   const featuredMediaId =
     fullPost.featured_media ||
     fullPost.acf?.banner ||
@@ -76,14 +76,21 @@ const normalizeRelatedContent = async (item) => {
     fullPost.acf?.imagevideo?.[0]?.image ||
     null;
 
-  featuredImage = await resolveMedia(featuredMediaId);
+  const featuredImage = await resolveMedia(featuredMediaId);
 
   return {
     id,
     type,
     slug: fullPost.slug || item.post_name,
-    title: decode(fullPost.title?.rendered || item.post_title || ''),
-    excerpt: fullPost.excerpt?.rendered || item.post_excerpt || '',
+    title: decode(
+      fullPost.title?.rendered ||
+      item.post_title ||
+      ''
+    ),
+    excerpt:
+      fullPost.excerpt?.rendered ||
+      item.post_excerpt ||
+      '',
     featured_image: featuredImage,
   };
 };
@@ -97,15 +104,14 @@ const BlogTemplate = async ({ params, data }) => {
 
   const selectedFormats = (data?.acf?.selected_format || []).map(Number);
 
-  const [allPosts, topics, allCollections, languages, tags] = await Promise.all(
-    [
+  const [allPosts, topics, allCollections, languages, tags] =
+    await Promise.all([
       getAllPosts(lang, 'posts'),
       getBlogTopics(lang),
       getBlogFormats(lang),
       getBlogMedium(lang),
       getAllTags(lang),
-    ]
-  );
+    ]);
 
   // --------------------------------------------------
   // ARCHIVE FILTERING
@@ -137,23 +143,23 @@ const BlogTemplate = async ({ params, data }) => {
 
     if (!blogPost) {
       return (
-        <div className='px-8 md:px-16 xl:px-48 py-16'>Blog post not found.</div>
+        <div className='px-8 md:px-16 xl:px-48 py-16'>
+          Blog post not found.
+        </div>
       );
     }
 
     const acf = blogPost.acf || {};
 
-
     // --------------------------------------------------
     // RELATED CONTENT
-    // Actual field: related_content
     // --------------------------------------------------
 
-    const relatedContentraw = await Promise.all(
+    const relatedContentRaw = await Promise.all(
       (acf.related_content || []).map(normalizeRelatedContent)
     );
 
-    const relatedContent = relatedContentraw.filter(Boolean);
+    const relatedContent = relatedContentRaw.filter(Boolean);
 
     // --------------------------------------------------
     // FEATURED IMAGE
@@ -186,11 +192,13 @@ const BlogTemplate = async ({ params, data }) => {
         />
 
         <div className='grid grid-cols-12 gap-8'>
+
           {/* ==========================================
               MAIN BLOG CONTENT
           ========================================== */}
 
           <div className='col-span-12 md:col-span-8 xl:col-span-9'>
+
             {/* BACK TO BLOG */}
 
             <Link
@@ -199,8 +207,6 @@ const BlogTemplate = async ({ params, data }) => {
             >
               Blog
             </Link>
-
-         
 
             {/* TITLE */}
 
@@ -211,11 +217,13 @@ const BlogTemplate = async ({ params, data }) => {
             {/* DATE */}
 
             <div className='mt-1 text-lg font-medium'>
-              {blogPost.date && format(new Date(blogPost.date), 'yyyy-MM-dd')}
+              {blogPost.date &&
+                format(new Date(blogPost.date), 'yyyy-MM-dd')}
             </div>
 
-               {/* FEATURED IMAGE ON MOBILE */}
-             {relatedMedia && (
+            {/* RELATED MEDIA */}
+
+            {relatedMedia && (
               <section className='mt-10 mb-12'>
                 <div
                   className='
@@ -235,6 +243,8 @@ const BlogTemplate = async ({ params, data }) => {
               </section>
             )}
 
+            {/* FEATURED IMAGE */}
+
             {featuredMedia > 0 && !relatedMedia && (
               <div className='mt-10 mb-12'>
                 <ImageMedia
@@ -251,14 +261,13 @@ const BlogTemplate = async ({ params, data }) => {
               className='my-2'
             />
 
-           
-
             {/* ==========================================
                 RELATED RESOURCES
             ========================================== */}
 
-            {relatedContent?.length > 0 && (
+            {relatedContent.length > 0 && (
               <section className='mt-10 mb-12'>
+
                 <h2 className='text-2xl lg:text-4xl font-medium mb-8'>
                   {lang === 'en'
                     ? 'Related Resources'
@@ -266,8 +275,10 @@ const BlogTemplate = async ({ params, data }) => {
                 </h2>
 
                 <div className='grid md:grid-cols-3 gap-6'>
+
                   {relatedContent.map((item, i) => {
                     const type = item.type;
+
                     const routeType =
                       type === 'story'
                         ? lang === 'de'
@@ -279,16 +290,18 @@ const BlogTemplate = async ({ params, data }) => {
 
                     return (
                       <Link
-                        key={i}
+                        key={`${item.type}-${item.id || i}`}
                         href={`/${lang}/${routeType}/${item.slug}`}
                         scroll={false}
                       >
                         <div className='relative aspect-square cursor-pointer overflow-hidden rounded-lg group'>
+
                           {/* IMAGE */}
+
                           {item.featured_image?.source_url && (
                             <Image
                               src={item.featured_image.source_url}
-                              alt={item.title?.rendered || ''}
+                              alt={item.title || ''}
                               fill
                               className='object-cover transition-transform duration-500 group-hover:scale-110'
                               sizes='100%'
@@ -296,59 +309,75 @@ const BlogTemplate = async ({ params, data }) => {
                           )}
 
                           {/* GRADIENT OVERLAY */}
+
                           <div className='absolute inset-0 bg-gradient-to-b from-transparent via-black/30 to-black/90' />
 
-                          {/* TYPE (top left like your system style) */}
+                          {/* TYPE */}
+
                           <div className='absolute top-4 left-4 z-20 text-xs uppercase tracking-widest text-wwr_yellow_orange bg-black/70 px-2 py-1 rounded'>
-                            {type}
+                            {item.type}
                           </div>
 
-                          {/* CONTENT WRAPPER */}
+                          {/* CONTENT */}
+
                           <div className='absolute bottom-0 left-0 right-0 p-5 z-20 text-white'>
-                            {/* TITLE (animated style like StoryCard) */}
+
+                            {/* TITLE */}
+
                             <h3 className='text-lg md:text-xl font-semibold leading-snug relative'>
+
                               {/* BACK LAYER */}
+
                               <span className='absolute top-0 left-0 opacity-40 transition-all duration-500 group-hover:opacity-0'>
-                                {item.title?.rendered}
+                                {item.title}
                               </span>
 
                               {/* FRONT LAYER */}
+
                               <span className='relative opacity-100'>
-                                {item.title?.rendered}
+                                {item.title}
                               </span>
+
                             </h3>
 
-                            {/* EXCERPT (optional) */}
-                            {item.excerpt?.rendered && (
+                            {/* EXCERPT */}
+
+                            {item.excerpt && (
                               <div
                                 className='text-sm mt-2 text-white/70 line-clamp-2'
                                 dangerouslySetInnerHTML={{
-                                  __html: item.excerpt.rendered,
+                                  __html: item.excerpt,
                                 }}
                               />
                             )}
+
                           </div>
                         </div>
                       </Link>
                     );
                   })}
+
                 </div>
               </section>
             )}
+
           </div>
 
           {/* ==========================================
               SIDEBAR
           ========================================== */}
 
-          {/* SIDEBAR */}
-<div className='col-span-12 md:col-span-4 xl:col-span-3 self-center'>
-  {acf.sidebar_content?.length > 0 && (
-    <div>
-      <Sidebar sidebarContent={acf.sidebar_content} lang={lang} />
-    </div>
-  )}
-</div>
+          <div className='col-span-12 md:col-span-4 xl:col-span-3 self-center'>
+            {acf.sidebar_content?.length > 0 && (
+              <div>
+                <Sidebar
+                  sidebarContent={acf.sidebar_content}
+                  lang={lang}
+                />
+              </div>
+            )}
+          </div>
+
         </div>
       </div>
     );
@@ -358,7 +387,10 @@ const BlogTemplate = async ({ params, data }) => {
   // BLOG ARCHIVE
   // ==================================================
 
-  const headerImageId = data?.acf?.header_image || data?.featured_media || null;
+  const headerImageId =
+    data?.acf?.header_image ||
+    data?.featured_media ||
+    null;
 
   const headerImage = headerImageId
     ? await fetchMediaFromId(headerImageId)
@@ -366,6 +398,7 @@ const BlogTemplate = async ({ params, data }) => {
 
   return (
     <div className='relative'>
+
       {/* BACKGROUND */}
 
       <Image
@@ -392,15 +425,21 @@ const BlogTemplate = async ({ params, data }) => {
       {/* BLOG CONTENT */}
 
       <div className='px-8 md:px-16 xl:px-48 py-16'>
+
         <div className='text-lg font-light mt-6'>
           <h1
             className='text-3xl md:text-6xl font-bold mb-6'
             dangerouslySetInnerHTML={{
-              __html: data?.acf?.page_title || data?.title?.rendered || 'Blog',
+              __html:
+                data?.acf?.page_title ||
+                data?.title?.rendered ||
+                'Blog',
             }}
           />
 
-          <WysiwygContent content={data?.acf?.intro || data?.acf?.intro_text} />
+          <WysiwygContent
+            content={data?.acf?.intro || data?.acf?.intro_text}
+          />
         </div>
 
         {/* POSTS */}
@@ -418,6 +457,7 @@ const BlogTemplate = async ({ params, data }) => {
             noEntriesText={data?.acf?.no_entries_text}
           />
         </div>
+
       </div>
     </div>
   );

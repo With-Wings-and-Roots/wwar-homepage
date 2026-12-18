@@ -38,12 +38,12 @@ const CollectionsDropdown = ({ heading = 'Select a collection' }) => {
     dispatch(setActiveCollection(collection));
     dispatch(setActiveCurriculum(null));
     dispatch(activatedTopic('all'));
-    dispatch(
-      storySelected({
-        selection: 'all',
-        id: 'all',
-      })
-    );
+    // dispatch(
+    //   storySelected({
+    //     selection: 'all',
+    //     id: 'all',
+    //   })
+    // );
     dispatch(setActiveUmbrella(null));
     dispatch(setActiveCity(null));
 

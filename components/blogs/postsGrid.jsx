@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import { useSelector } from 'react-redux';
+import { useSelector, useDispatch } from 'react-redux';
 
 import MaterialGridCard from '../materials/MaterialGridCard';
 import MaterialListCard from '../materials/MaterialListCard';
@@ -11,6 +11,12 @@ import CollectionsDropdown from '../materials/CollectionDropdown';
 import LanguagesDropdown from '../materials/LanguagesDropdown';
 
 import { FiGrid, FiList } from 'react-icons/fi';
+
+import { activatedTopic } from '@/store/topics';
+import { setActiveCollection } from '@/store/collections';
+import { setActiveCity } from '@/store/cities';
+import { storySelected } from '@/store/selectedStory';
+// Keep your existing collection and city action imports here.
 
 const getIds = (value) => {
   if (value == null || value === '') return [];
@@ -39,7 +45,11 @@ const PostsGrid = ({
   noEntriesText,
   params,
 }) => {
-  const activeTopic = useSelector((state) => state.entities.topics.activeTopic);
+  const dispatch = useDispatch();
+
+  const activeTopic = useSelector(
+    (state) => state.entities.topics.activeTopic
+  );
 
   const activeCollection = useSelector(
     (state) => state.entities.collections.activeCollection
@@ -66,7 +76,6 @@ const PostsGrid = ({
         post?.acf?.excerpt || post?.excerpt?.rendered || ''
       ).toLowerCase();
 
-      // Search tags
       const postTagIds = getIds(post?.tags);
 
       const tagNames = allTags
@@ -84,11 +93,15 @@ const PostsGrid = ({
       }
 
       // Topic filter
-      const postTopics = getIds(post?.acf?.blog_topics ?? post?.acf?.topics);
+      const postTopics = getIds(
+        post?.acf?.blog_topics ?? post?.acf?.topics
+      );
+
+      const activeTopicIds = getIds(activeTopic);
 
       if (
-        activeTopic?.id != null &&
-        !postTopics.includes(Number(activeTopic.id))
+        activeTopicIds.length > 0 &&
+        !activeTopicIds.some((id) => postTopics.includes(id))
       ) {
         return false;
       }
@@ -115,47 +128,72 @@ const PostsGrid = ({
 
       return true;
     });
-  }, [posts, tags, searchValue, activeTopic, activeCollection, activeLanguage]);
+  }, [
+    posts,
+    tags,
+    searchValue,
+    activeTopic,
+    activeCollection,
+    activeLanguage,
+  ]);
+
+  // Clear filters
+  const clearFilters = () => {
+    setSearchValue('');
+    dispatch(storySelected({ selection: 'all', id: 'all' }));
+
+    dispatch(activatedTopic([]));
+    dispatch(setActiveCollection(null));
+    dispatch(setActiveCity(null));
+
+    // Reset collection and medium using their existing Redux actions.
+  };
+
+  const hasActiveFilters =
+    searchValue.trim() !== '' ||
+    getIds(activeTopic).length > 0 ||
+    activeCollection?.id != null ||
+    activeLanguage?.id != null;
 
   return (
-    <div className='mt-16'>
-      <div className='mb-4 text-lg lg:text-xl font-medium text-wwr_rich_black'>
+    <div className="mt-16">
+      <div className="mb-4 text-lg lg:text-xl font-medium text-wwr_rich_black">
         {lang === 'en'
           ? 'Search Posts or filter by Post Topic / Format'
           : 'Posts durchsuchen oder nach Post-Thema / Format filtern'}
       </div>
 
       {/* Search and filters */}
-      <div className='grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6 mb-8 items-center'>
-        <div className='col-span-2 sm:col-span-1 w-full'>
-          <div className='flex h-12 border-2 border-wwr_rich_black rounded-lg'>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6 mb-8 items-center">
+        <div className="col-span-2 sm:col-span-1 w-full">
+          <div className="flex h-12 border-2 border-wwr_rich_black rounded-lg">
             <input
-              className='px-3 py-1 border-0 w-full focus:outline-none rounded-lg'
+              className="px-3 py-1 border-0 w-full focus:outline-none rounded-lg"
               placeholder={lang === 'en' ? 'Search posts' : 'Rechercher'}
-              type='text'
+              type="text"
               value={searchValue}
               onChange={(event) => setSearchValue(event.target.value)}
             />
 
-            <div className='bg-wwr_rich_black px-3 flex items-center'>
+            <div className="bg-wwr_rich_black px-3 flex items-center">
               <svg
-                className='w-6 h-6 text-white'
-                fill='none'
-                stroke='currentColor'
-                strokeWidth='2'
-                viewBox='0 0 24 24'
+                className="w-6 h-6 text-white"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
               >
                 <path
-                  strokeLinecap='round'
-                  strokeLinejoin='round'
-                  d='M21 21l-4.35-4.35m0 0A7.5 7.5 0 1010.5 18a7.5 7.5 0 006.15-3.35z'
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 1010.5 18a7.5 7.5 0 006.15-3.35z"
                 />
               </svg>
             </div>
           </div>
         </div>
 
-        <div className='col-span-2 sm:col-span-1 w-full'>
+        <div className="col-span-2 sm:col-span-1 w-full">
           <TabsDropdown
             lang={lang}
             isFeature={false}
@@ -164,14 +202,14 @@ const PostsGrid = ({
           />
         </div>
 
-        <div className='col-span-2 sm:col-span-1 w-full'>
+        <div className="col-span-2 sm:col-span-1 w-full">
           <CollectionsDropdown
             lang={lang}
             heading={lang === 'en' ? 'Select a Format' : 'Wähle ein Format'}
           />
         </div>
 
-        <div className='col-span-2 sm:col-span-1 w-full'>
+        <div className="col-span-2 sm:col-span-1 w-full">
           <LanguagesDropdown
             lang={lang}
             cptName={
@@ -179,35 +217,46 @@ const PostsGrid = ({
             }
           />
         </div>
-
-        <div className='hidden md:block' />
       </div>
 
-      {/* View toggle */}
-      <div className='flex justify-end mb-8'>
-        <div className='flex gap-3'>
+      {/* Clear Filters */}
+      {hasActiveFilters && (
+        <div className="mb-8 flex justify-end">
           <button
-            type='button'
+            type="button"
+            onClick={clearFilters}
+            className="text-sm text-gray-600 hover:text-black underline transition"
+          >
+            {lang === 'en' ? 'Clear Filters' : 'Filter zurücksetzen'}
+          </button>
+        </div>
+      )}
+
+      {/* View toggle */}
+      <div className="flex justify-end mb-8">
+        <div className="flex gap-3">
+          <button
+            type="button"
             onClick={() => setViewMode('grid')}
             className={`p-2 rounded transition ${
               viewMode === 'grid'
                 ? 'bg-wwr_yellow_orange text-black'
                 : 'bg-gray-100 text-gray-800 hover:bg-gray-200'
             }`}
-            aria-label='Grid view'
+            aria-label="Grid view"
           >
             <FiGrid size={20} />
           </button>
 
           <button
-            type='button'
+            type="button"
             onClick={() => setViewMode('list')}
             className={`p-2 rounded transition ${
               viewMode === 'list'
                 ? 'bg-wwr_yellow_orange text-black'
                 : 'bg-gray-100 text-gray-800 hover:bg-gray-200'
             }`}
-            aria-label='List view'
+            aria-label="List view"
           >
             <FiList size={20} />
           </button>
@@ -229,7 +278,7 @@ const PostsGrid = ({
                 key={post.id || index}
                 index={index}
                 material={post}
-                title='posts'
+                title="posts"
                 params={params}
               />
             ) : (
@@ -237,14 +286,14 @@ const PostsGrid = ({
                 key={post.id || index}
                 index={index}
                 material={post}
-                title='posts'
+                title="posts"
                 params={params}
               />
             )
           )}
         </div>
       ) : (
-        <p className='text-center text-gray-500'>
+        <p className="text-center text-gray-500">
           {lang === 'en' ? 'No posts found.' : 'Aucun post trouvé.'}
         </p>
       )}
